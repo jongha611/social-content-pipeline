@@ -1,12 +1,12 @@
-<!-- 자동 생성 2026-12-05T14:46:19+09:00 · 프롬프트 common v2 · x v2 · 모델 gemini:gemini-flash-latest · 형식 검사 통과 -->
-# X(트위터) 게시글
+<!-- 자동 생성 2026-12-05T16:19:34+09:00 · 프롬프트 common v3 · x v3 · 모델 gemini:gemini-flash-latest · 형식 검사 통과 -->
+# X(트위터) 게시글 (영어)
 
 ![대표 이미지](대표이미지.png)
 
 ```text
-주제 하나로 여러 플랫폼 콘텐츠를 자동화하는 방법을 정리했다. GitHub Actions로 글과 이미지를 만들고 검증해 노션에 저장하는 과정이다. [링크]
+Built a GitHub Actions pipeline generating multi-platform tech posts and FLUX images. Prompting was not enough: added Gemini Vision to catch rogue logos and note-based checks to stop LLM hallucinations. (post in Korean) [LINK]
 
-#GitHubActions #자동화
+#GitHubActions #MLOps
 ```
 
-X 기준 179/280자 (한글 1자는 2자, 링크는 23자로 셈) · `[링크]` 자리에 벨로그 글 주소를 넣어 게시 · 형식 검사 통과
+X 기준 266/280자 (링크는 23자로 셈) · 해외 AI 커뮤니티용 영어 글, 블로그가 한국어라 (post in Korean) 표시 · `[LINK]` 자리에 벨로그 글 주소를 넣어 게시 · 형식 검사 통과
