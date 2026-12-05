@@ -82,7 +82,8 @@ def info_toggle(res: dict, extra: list[str]) -> dict:
     lines = [f"모델: {res.get('model')}", f"프롬프트: {res.get('prompt_version')}",
              f"형식 검사: {res.get('status')} (시도 {len(res.get('attempts', []))}번)"] + extra
     for a in res.get("attempts", []):
-        lines.append(f"{a['n']}차: " + ("통과" if not a["problems"] else " / ".join(a["problems"])))
+        lines.append(f"{a['n']}차: " + ("통과" if not a["problems"] else " / ".join(a["problems"]))
+                     + "".join(f" (자동 정리: {c})" for c in a.get("cleanup", [])))
     review = res.get("review")
     if review:
         lines.append(f"사실 점검: 제안 {review.get('suggested', 0)}곳, 적용 {len(review.get('applied', []))}곳 "

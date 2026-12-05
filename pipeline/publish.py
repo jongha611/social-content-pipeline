@@ -91,6 +91,8 @@ def run_log(inp: dict, texts: dict, image: dict, notion: dict, jobs: dict) -> st
             out.append(f"- {label} {a['n']}차 ({a['model']}): {verdict}" + (f" · {stats}" if stats else ""))
             for skipped in a.get("fallbacks", []):
                 out.append(f"  - 건너뛴 모델: {skipped}")
+            for note in a.get("cleanup", []):
+                out.append(f"  - 자동 정리: {note}")
         review = res.get("review")
         if review:
             out.append(f"- {label} 사실 점검 ({review.get('version')}, {review.get('model', '-')}): "

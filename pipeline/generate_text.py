@@ -76,12 +76,20 @@ def run(platform: str) -> dict:
     attempts, data = [], None
     for n in range(1, config.MAX_RETRIES + 2):
         text, model, fallbacks = llm.chat(system, messages)
+        cleanup = []
         try:
             data = llm.parse_json(text)
+            if platform == "blog":  # 두 모델 모두 본문 첫 줄에 # 제목을 넣어서 코드로 지운다
+                body = str(data.get("body_markdown", ""))
+                stripped = re.sub(r"\A\s*#\s[^\n]*\n+", "", body)
+                if stripped != body:
+                    data["body_markdown"] = stripped
+                    cleanup.append("본문 첫 줄 # 제목을 지움")
             problems, stats = checks.CHECKERS[platform](data)
         except (ValueError, json.JSONDecodeError) as e:
             data, problems, stats = None, [f"JSON 형식으로 답하지 않았다 ({e})"], {}
-        attempts.append({"n": n, "model": model, "problems": problems, "stats": stats, "fallbacks": fallbacks})
+        attempts.append({"n": n, "model": model, "problems": problems, "stats": stats, "fallbacks": fallbacks,
+                         "cleanup": cleanup})
         print(f"[{platform}] {n}차 {model}: {'통과' if not problems else ' / '.join(problems)}")
         if not problems:
             break
