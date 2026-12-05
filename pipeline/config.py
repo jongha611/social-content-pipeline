@@ -26,9 +26,10 @@ CLOUDFLARE_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
 PLATFORMS = {
     "blog": {"label": "블로그(벨로그)", "file": "블로그.md", "prompt": "blog.md"},
-    "instagram": {"label": "인스타그램", "file": "인스타그램.md", "prompt": "instagram.md"},
-    "x": {"label": "X", "file": "X_트위터.md", "prompt": "x.md"},
+    "linkedin": {"label": "링크드인", "file": "링크드인.md", "prompt": "linkedin.md"},
+    "x": {"label": "X", "file": "X_트위터.md", "prompt": "x.md"},  # X는 해외 AI 커뮤니티용 영어 글
 }
 
 MAX_RETRIES = 2          # 형식 검사에 걸리면 최대 두 번 더 생성
-LINK_PLACEHOLDER = "[링크]"  # X 글에서 벨로그 주소가 들어갈 자리 (X는 링크를 23자로 셈)
+LINK_PLACEHOLDER = "[링크]"    # 링크드인 글에서 벨로그 주소가 들어갈 자리
+X_LINK_PLACEHOLDER = "[LINK]"  # X(영어) 글에서 벨로그 주소가 들어갈 자리 (X는 링크를 23자로 셈)

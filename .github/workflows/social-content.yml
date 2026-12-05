@@ -1,4 +1,4 @@
-# 주제 하나로 벨로그 글, 인스타그램 캡션, X 글, 대표 이미지를 만들어 노션과 저장소에 저장한다.
+# 주제 하나로 벨로그 글, 링크드인 글, X(영어) 글, 대표 이미지를 만들어 노션과 저장소에 저장한다.
 # 실행 방법: 이슈 폼(콘텐츠 만들기)으로 요청하거나, Actions 탭에서 Run workflow로 직접 실행.
 name: 소셜 콘텐츠 자동 생성
 
@@ -94,10 +94,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: instagram
-            label: 인스타그램
+          - platform: linkedin
+            label: 링크드인
           - platform: x
-            label: X
+            label: X(영어)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -138,20 +138,24 @@ def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res:
         children.append(info_toggle(res, [f"본문 {stats.get('chars')}자, 소제목 {stats.get('headings')}개",
                                           image_line(image)]))
         title, chars = d["title"], stats.get("chars", 0)
-    elif platform == "instagram":
+    elif platform == "linkedin":
         tags = checks._tags(d)
-        if square.exists():
-            children.append(image_block(notion.upload_png(square), "대표 이미지 (1080×1080)"))
-        children.append(text_block("paragraph", d["caption"].strip()))
+        children.append(text_block("paragraph", f"{config.LINK_PLACEHOLDER} 자리에 벨로그 글 주소를 넣고, "
+                                                "아래 가로 이미지를 첨부해 게시"))
+        if wide.exists():
+            children.append(image_block(notion.upload_png(wide), "첨부 이미지 (1200×628)"))
+        for para in [p.strip() for p in d["post"].split("\n\n") if p.strip()]:
+            children.append(text_block("paragraph", para))
         children.append(text_block("paragraph", " ".join(tags)))
-        children.append(info_toggle(res, [f"캡션 {stats.get('caption_chars')}자, 해시태그 {len(tags)}개",
+        children.append(info_toggle(res, [f"본문 {stats.get('post_chars')}자, 첫 줄 {stats.get('first_line')}자 "
+                                          f"(휴대폰에서 약 140자 뒤 접힘), 해시태그 {len(tags)}개",
                                           image_line(image)]))
-        title, chars = d["caption"].strip().splitlines()[0][:60], stats.get("chars", 0)
+        title, chars = d["post"].strip().splitlines()[0][:60], stats.get("chars", 0)
     else:
         text = checks.x_text(d)
         children.append(callout(text, "✖️"))
-        children.append(text_block("paragraph", f"X 기준 {stats.get('x_weighted')}/280자 · "
-                                                f"{config.LINK_PLACEHOLDER} 자리에 벨로그 글 주소를 넣어 게시"))
+        children.append(text_block("paragraph", f"영어 글 · X 기준 {stats.get('x_weighted')}/280자 · "
+                                                f"{config.X_LINK_PLACEHOLDER} 자리에 벨로그 글 주소를 넣어 게시"))
         if square.exists():
             children.append(image_block(notion.upload_png(square), "대표 이미지 (1080×1080)"))
         children.append(info_toggle(res, [image_line(image)]))

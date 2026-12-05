@@ -14,7 +14,7 @@ from . import checks, config
 from .safety import scrub
 
 PLATFORMS = config.PLATFORMS
-STAGES = {"input": "1. 주제 입력", "blog": "2. 벨로그 글", "sns": "3. 인스타그램·X 글",
+STAGES = {"input": "1. 주제 입력", "blog": "2. 벨로그 글", "sns": "3. 링크드인·X 글",
           "image": "3. 대표 이미지"}
 
 
@@ -42,26 +42,29 @@ def render(platform: str, res: dict, inp: dict, ext: str) -> str:
         lines += ["",
                  f"![썸네일](대표이미지_가로.{ext})", "", "---", "",
                  d["body_markdown"].strip()]
-    elif platform == "instagram":
+    elif platform == "linkedin":
         tags = checks._tags(d)
-        lines = [header(res, inp), "# 인스타그램 게시물", "",
-                 f"![대표 이미지](대표이미지.{ext})", "",
-                 "```text", d["caption"].strip(), "", " ".join(tags), "```", "",
-                 f"캡션 {stats.get('caption_chars')}자 · 해시태그 {len(tags)}개 (인스타그램은 게시물당 5개까지) "
-                 f"· 형식 검사 {res.get('status')}"]
+        lines = [header(res, inp), "# 링크드인 게시물", "",
+                 f"![첨부 이미지](대표이미지_가로.{ext})", "",
+                 "```text", d["post"].strip(), "", " ".join(tags), "```", "",
+                 f"본문 {stats.get('post_chars')}자 · 첫 줄 {stats.get('first_line')}자 (휴대폰에서 약 140자 뒤 접힘) · "
+                 f"해시태그 {len(tags)}개 · `{config.LINK_PLACEHOLDER}` 자리에 벨로그 글 주소를 넣어 게시 · "
+                 f"형식 검사 {res.get('status')}"]
     else:
         text = checks.x_text(d)
-        lines = [header(res, inp), "# X(트위터) 게시글", "",
+        lines = [header(res, inp), "# X(트위터) 게시글 (영어)", "",
                  f"![대표 이미지](대표이미지.{ext})", "",
                  "```text", text, "```", "",
-                 f"X 기준 {checks.x_weighted_length(text)}/280자 (한글 1자는 2자, 링크는 23자로 셈) · "
-                 f"`{config.LINK_PLACEHOLDER}` 자리에 벨로그 글 주소를 넣어 게시 · 형식 검사 {res.get('status')}"]
+                 f"X 기준 {checks.x_weighted_length(text)}/280자 (링크는 23자로 셈) · 해외 AI 커뮤니티용 영어 글, "
+                 f"블로그가 한국어라 (post in Korean) 표시 · `{config.X_LINK_PLACEHOLDER}` 자리에 벨로그 글 주소를 넣어 게시 · "
+                 f"형식 검사 {res.get('status')}"]
     return "\n".join(lines).rstrip() + "\n"
 
 
 def _stats(stats: dict) -> str:
-    names = {"chars": "글자", "headings": "소제목", "tags": "태그", "caption_chars": "캡션",
-             "hashtags": "해시태그", "x_weighted": "X 기준"}
+    names = {"chars": "글자", "headings": "소제목", "tags": "태그", "post_chars": "본문",
+             "first_line": "첫 줄", "paragraphs": "문단", "hashtags": "해시태그", "x_weighted": "X 기준",
+             "formal": "존댓말 문장"}
     return ", ".join(f"{names.get(k, k)} {v}" for k, v in stats.items())
 
 
@@ -186,6 +189,10 @@ def main() -> None:
         for platform, res in texts.items():
             (config.RESULTS / PLATFORMS[platform]["file"]).write_text(render(platform, res, inp, "png"),
                                                                      encoding="utf-8")
+        current = {meta["file"] for meta in PLATFORMS.values()}
+        for old in config.RESULTS.glob("*.md"):  # 플랫폼을 바꾼 뒤 남은 예전 대표 글 (기록/ 에는 그대로 남음)
+            if old.name not in current:
+                old.unlink()
 
     config.RUN_LOGS.mkdir(exist_ok=True)
     (config.RUN_LOGS / f"{inp['slug']}.md").write_text(scrub(run_log(inp, texts, image, notion, jobs)),

@@ -2,13 +2,14 @@
 import re
 import unicodedata
 
-from .config import LINK_PLACEHOLDER
+from .config import LINK_PLACEHOLDER, X_LINK_PLACEHOLDER
 
 URL_RE = re.compile(r"https?://\S+")
 HASHTAG_RE = re.compile(r"#[^\s#.,!?;:()\[\]{}\"'“”‘’·]+")
 TAG_FORMAT_RE = re.compile(r"#[^\s#]+")
 HAN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]+")
 CODE_FENCE_RE = re.compile(r"```.*?```", re.S)
+HANGUL_RE = re.compile(r"[\uac00-\ud7a3\u3131-\u318e]")
 
 
 def _without_code(text: str) -> str:
@@ -43,8 +44,8 @@ def x_weighted_length(text: str) -> int:
     이모지 조합(ZWJ)은 조금 넉넉하게(많게) 센다.
     """
     text = unicodedata.normalize("NFC", text)
-    count = 23 * len(URL_RE.findall(text)) + 23 * text.count(LINK_PLACEHOLDER)
-    text = URL_RE.sub("", text).replace(LINK_PLACEHOLDER, "")
+    count = 23 * (len(URL_RE.findall(text)) + text.count(LINK_PLACEHOLDER) + text.count(X_LINK_PLACEHOLDER))
+    text = URL_RE.sub("", text).replace(LINK_PLACEHOLDER, "").replace(X_LINK_PLACEHOLDER, "")
     for ch in text:
         cp = ord(ch)
         if cp in (0x200D, 0xFE0E, 0xFE0F):
@@ -97,36 +98,43 @@ def check_blog(d: dict) -> tuple[list[str], dict]:
     return problems, {"chars": chars, "headings": len(headings), "tags": len(tags), "formal": formal}
 
 
-def check_instagram(d: dict) -> tuple[list[str], dict]:
+def check_linkedin(d: dict) -> tuple[list[str], dict]:
     problems = []
-    caption = str(d.get("caption", "")).strip()
+    post = str(d.get("post", "")).strip()
     tags = _tags(d)
-    in_caption = HASHTAG_RE.findall(caption)
-    if in_caption:
-        problems.append(f"캡션 본문에 해시태그 {len(in_caption)}개를 넣었다. 해시태그는 hashtags에만")
+    lines = [ln.strip() for ln in post.splitlines() if ln.strip()]
+    first = lines[0] if lines else ""
+    paragraphs = [p for p in re.split(r"\n\s*\n", post) if p.strip()]
+    chars = len(post)
+    full = post + ("\n\n" + " ".join(tags) if tags else "")
+    if not post:
+        problems.append("post가 비어 있다")
+    elif chars < 400:
+        problems.append(f"post가 {chars}자다. 400~1,200자로 늘려라 (문단 3~5개)")
+    elif chars > 1500:
+        problems.append(f"post가 {chars}자다. 1,200자 안팎으로 줄여라")
+    if len(full) > 3000:
+        problems.append("post와 해시태그를 합쳐 3,000자를 넘었다")
+    if len(first) > 80:
+        problems.append(f"첫 줄이 {len(first)}자다. 휴대폰 '더보기' 전에 보이도록 80자 이내로 줄여라")
+    if len(paragraphs) < 3:
+        problems.append(f"문단이 {len(paragraphs)}개다. 빈 줄(\\n\\n)로 나눠 첫 줄 + 문단 3~5개로 써라")
     if not 3 <= len(tags) <= 5:
-        problems.append(f"해시태그가 {len(tags)}개다. 3~5개로 맞춰라 (인스타그램은 게시물당 5개까지만 허용)")
+        problems.append(f"해시태그가 {len(tags)}개다. 3~5개로 맞춰라")
     bad = [t for t in tags if not TAG_FORMAT_RE.fullmatch(t)]
     if bad:
         problems.append(f"해시태그 형식이 틀렸다(#로 시작, 띄어쓰기 없음): {bad}")
-    caption_chars = len(caption)
-    if caption_chars < 40:
-        problems.append(f"캡션이 {caption_chars}자로 너무 짧다")
-    elif caption_chars > 500:
-        problems.append(f"캡션이 {caption_chars}자다. 짧은 캡션(500자 이내)으로 줄여라")
-    full = caption + "\n\n" + " ".join(tags)
-    if len(full) > 2200:
-        problems.append("캡션과 해시태그를 합쳐 2,200자를 넘었다")
-    lines = [ln for ln in caption.splitlines() if ln.strip()]
-    if len(lines) < 3:
-        problems.append(f"캡션이 {len(lines)}줄이다. 줄바꿈(\\n)으로 3~6줄로 나눠라")
-    elif len(lines) > 8:
-        problems.append(f"캡션이 {len(lines)}줄이다. 6줄 안팎으로 줄여라")
-    if formal_count(caption) > yo_count(caption):
-        problems.append("~습니다 말투가 더 많다. 해요체(~해요, ~예요)로 바꿔라")
-    problems += han_problems(caption)
-    return problems, {"chars": len(full), "caption_chars": caption_chars, "lines": len(lines),
-                      "hashtags": len(tags) + len(in_caption)}
+    in_post = HASHTAG_RE.findall(post)
+    if in_post:
+        problems.append(f"post 본문에 해시태그 {len(in_post)}개를 넣었다. 해시태그는 hashtags에만")
+    if LINK_PLACEHOLDER not in post:
+        problems.append(f"벨로그 글 주소가 들어갈 자리 {LINK_PLACEHOLDER}를 post 마지막 문단에 넣어라")
+    formal, plain, yo = formal_count(post), plain_count(post), yo_count(post)
+    if formal < max(plain, yo) or formal == 0:
+        problems.append(f"합니다체 문장이 {formal}개, 반말(~다) {plain}개, 해요체 {yo}개다. 모든 문장을 합니다체(~했습니다)로 바꿔라")
+    problems += han_problems(post)
+    return problems, {"chars": len(full), "post_chars": chars, "first_line": len(first),
+                      "paragraphs": len(paragraphs), "hashtags": len(tags)}
 
 
 def x_text(d: dict) -> str:
@@ -136,23 +144,27 @@ def x_text(d: dict) -> str:
 
 
 def check_x(d: dict) -> tuple[list[str], dict]:
+    """X는 해외 AI 커뮤니티용 영어 글. 링크된 블로그가 한국어라는 표시를 붙인다."""
     problems = []
     post = str(d.get("post", "")).strip()
     tags = _tags(d)
     text = x_text(d)
     weighted = x_weighted_length(text)
     if not post:
-        problems.append("post가 비어 있다")
+        problems.append("post is empty")
     if weighted > 280:
-        problems.append(f"X 기준 {weighted}자다(한글 1자를 2자로 셈). 280 이내로 줄여라. 한글로는 약 120자 안쪽")
+        problems.append(f"X counts {weighted} characters (links count 23). Shorten to 280 or less, post about 200 characters")
+    if HANGUL_RE.search(text):
+        problems.append("Korean characters found. Write the post and hashtags in English only")
     if len(tags) > 2:
-        problems.append(f"해시태그가 {len(tags)}개다. 1~2개로 줄여라")
+        problems.append(f"{len(tags)} hashtags. Use 1-2")
     if HASHTAG_RE.findall(post):
-        problems.append("post 본문에 해시태그를 넣었다. 해시태그는 hashtags에만")
-    if LINK_PLACEHOLDER not in post:
-        problems.append(f"벨로그 글 주소가 들어갈 자리 {LINK_PLACEHOLDER}를 post에 넣어라")
-    problems += han_problems(post)
+        problems.append("Hashtags inside post. Put them only in hashtags")
+    if X_LINK_PLACEHOLDER not in post:
+        problems.append(f"Put the link placeholder {X_LINK_PLACEHOLDER} at the end of post")
+    if not re.search(r"in Korean", post, re.I):
+        problems.append("Add (post in Korean) before the link so readers know the blog is written in Korean")
     return problems, {"chars": len(text), "x_weighted": weighted, "hashtags": len(tags)}
 
 
-CHECKERS = {"blog": check_blog, "instagram": check_instagram, "x": check_x}
+CHECKERS = {"blog": check_blog, "linkedin": check_linkedin, "x": check_x}
