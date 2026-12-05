@@ -113,7 +113,12 @@ def properties(title: str, platform: str, inp: dict, res: dict, chars: int) -> d
     }
 
 
-def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res: dict) -> dict:
+def image_line(image: dict) -> str:
+    rounds = image.get("rounds", [])
+    return f"대표 이미지: {image.get('status', '-')} · {image.get('provider', '-')} · 시도 {len(rounds)}번"
+
+
+def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res: dict, image: dict) -> dict:
     d = res["data"]
     stats = res["attempts"][-1]["stats"]
     square, wide = config.OUT / "image.png", config.OUT / "image_wide.png"
@@ -130,7 +135,8 @@ def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res:
         if wide.exists():
             children.append(image_block(notion.upload_png(wide), "벨로그 썸네일 (1200×628)"))
         children += to_blocks(d["body_markdown"])
-        children.append(info_toggle(res, [f"본문 {stats.get('chars')}자, 소제목 {stats.get('headings')}개"]))
+        children.append(info_toggle(res, [f"본문 {stats.get('chars')}자, 소제목 {stats.get('headings')}개",
+                                          image_line(image)]))
         title, chars = d["title"], stats.get("chars", 0)
     elif platform == "instagram":
         tags = checks._tags(d)
@@ -138,7 +144,8 @@ def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res:
             children.append(image_block(notion.upload_png(square), "대표 이미지 (1080×1080)"))
         children.append(text_block("paragraph", d["caption"].strip()))
         children.append(text_block("paragraph", " ".join(tags)))
-        children.append(info_toggle(res, [f"캡션 {stats.get('caption_chars')}자, 해시태그 {len(tags)}개"]))
+        children.append(info_toggle(res, [f"캡션 {stats.get('caption_chars')}자, 해시태그 {len(tags)}개",
+                                          image_line(image)]))
         title, chars = d["caption"].strip().splitlines()[0][:60], stats.get("chars", 0)
     else:
         text = checks.x_text(d)
@@ -147,7 +154,7 @@ def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res:
                                                 f"{config.LINK_PLACEHOLDER} 자리에 벨로그 글 주소를 넣어 게시"))
         if square.exists():
             children.append(image_block(notion.upload_png(square), "대표 이미지 (1080×1080)"))
-        children.append(info_toggle(res, []))
+        children.append(info_toggle(res, [image_line(image)]))
         title, chars = d["post"].strip().splitlines()[0][:60], stats.get("chars", 0)
     return notion.create_page(data_source_id, properties(title, platform, inp, res, chars), children)
 
@@ -161,6 +168,8 @@ def main() -> None:
             raise NotionError("NOTION_TOKEN 시크릿이 없습니다")
         notion = Notion(token)
         inp = json.loads((config.OUT / "input.json").read_text(encoding="utf-8"))
+        image_path = config.OUT / "image.json"
+        image = json.loads(image_path.read_text(encoding="utf-8")) if image_path.exists() else {}
         for platform, meta in config.PLATFORMS.items():
             path = config.OUT / f"text-{platform}.json"
             res = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
@@ -169,7 +178,7 @@ def main() -> None:
                 result["errors"].append(f"{meta['label']}: 저장 안 함 ({reason})")
                 continue
             try:
-                page = save_one(notion, data_source_id, platform, inp, res)
+                page = save_one(notion, data_source_id, platform, inp, res, image)
                 result["pages"][platform] = page.get("url")
                 print(f"{meta['label']} 저장: {page.get('url')}")
             except (NotionError, requests.RequestException, KeyError) as e:

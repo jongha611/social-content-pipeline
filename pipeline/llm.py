@@ -1,4 +1,8 @@
-"""글 생성 클라이언트. Gemini를 먼저 쓰고, 막히면 Cloudflare 글 모델로 넘어간다."""
+"""글 생성 클라이언트. Gemini를 먼저 쓰고, 막히면 Cloudflare 글 모델로 넘어간다.
+
+그림 점검(이미지를 보고 판단)은 Gemini만 쓴다.
+"""
+import base64
 import json
 import os
 import re
@@ -13,12 +17,8 @@ class LLMError(RuntimeError):
     pass
 
 
-def _gemini(model: str, system: str, messages: list[dict], json_mode: bool, temperature: float) -> str:
+def _gemini_request(model: str, system: str, contents: list[dict], json_mode: bool, temperature: float) -> str:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    contents = [
-        {"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]}
-        for m in messages
-    ]
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": contents,
@@ -43,6 +43,14 @@ def _gemini(model: str, system: str, messages: list[dict], json_mode: bool, temp
     if not text.strip():
         raise LLMError(f"gemini {model}: 빈 응답 (finishReason={candidates[0].get('finishReason')})")
     return text
+
+
+def _gemini(model: str, system: str, messages: list[dict], json_mode: bool, temperature: float) -> str:
+    contents = [
+        {"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]}
+        for m in messages
+    ]
+    return _gemini_request(model, system, contents, json_mode, temperature)
 
 
 def _cloudflare(model: str, system: str, messages: list[dict], json_mode: bool, temperature: float) -> str:
@@ -77,14 +85,14 @@ def _cloudflare(model: str, system: str, messages: list[dict], json_mode: bool, 
 _last_ok: tuple[str, str] | None = None  # 같은 잡 안에서는 한 번 성공한 모델을 계속 쓴다
 
 
-def _candidates(prefer_lite: bool) -> list[tuple[str, str]]:
+def _candidates(prefer_lite: bool, gemini_only: bool = False) -> list[tuple[str, str]]:
     found = []
     if os.environ.get("GEMINI_API_KEY"):
         models = config.GEMINI_MODELS
         if prefer_lite:
             models = [m for m in models if "lite" in m] + [m for m in models if "lite" not in m]
         found += [("gemini", m) for m in models]
-    if os.environ.get("CF_API_TOKEN") and os.environ.get("CF_ACCOUNT_ID"):
+    if not gemini_only and os.environ.get("CF_API_TOKEN") and os.environ.get("CF_ACCOUNT_ID"):
         found += [("cloudflare", m) for m in config.CLOUDFLARE_TEXT_MODELS]
     if _last_ok in found:
         found.remove(_last_ok)
@@ -92,19 +100,13 @@ def _candidates(prefer_lite: bool) -> list[tuple[str, str]]:
     return found
 
 
-def chat(system: str, messages: list[dict], json_mode: bool = True, temperature: float = 0.8,
-         prefer_lite: bool = False) -> tuple[str, str, list[str]]:
-    """(응답 글, 실제로 쓴 모델, 실패한 시도 기록)을 돌려준다."""
+def _try_models(candidates: list[tuple[str, str]], call) -> tuple[str, str, list[str]]:
     global _last_ok
-    candidates = _candidates(prefer_lite)
-    if not candidates:
-        raise LLMError("글 생성 키가 없습니다. GEMINI_API_KEY 또는 CF_API_TOKEN과 CF_ACCOUNT_ID 시크릿을 등록하세요.")
     failures: list[str] = []
     for provider, model in candidates:
-        call = _gemini if provider == "gemini" else _cloudflare
         for attempt in range(2):
             try:
-                text = call(model, system, messages, json_mode, temperature)
+                text = call(provider, model)
                 _last_ok = (provider, model)
                 return text, f"{provider}:{model}", failures
             except LLMError as e:
@@ -116,7 +118,33 @@ def chat(system: str, messages: list[dict], json_mode: bool = True, temperature:
             except requests.RequestException as e:
                 failures.append(f"{provider} {model} 연결 오류: {e}"[:240])
                 break
-    raise LLMError("모든 글 모델이 실패했습니다: " + " | ".join(failures))
+    raise LLMError("모든 모델이 실패했습니다: " + " | ".join(failures))
+
+
+def chat(system: str, messages: list[dict], json_mode: bool = True, temperature: float = 0.8,
+         prefer_lite: bool = False) -> tuple[str, str, list[str]]:
+    """(응답 글, 실제로 쓴 모델, 실패한 시도 기록)을 돌려준다."""
+    candidates = _candidates(prefer_lite)
+    if not candidates:
+        raise LLMError("글 생성 키가 없습니다. GEMINI_API_KEY 또는 CF_API_TOKEN과 CF_ACCOUNT_ID 시크릿을 등록하세요.")
+
+    def call(provider: str, model: str) -> str:
+        fn = _gemini if provider == "gemini" else _cloudflare
+        return fn(model, system, messages, json_mode, temperature)
+
+    return _try_models(candidates, call)
+
+
+def chat_with_image(system: str, text: str, image: bytes, mime: str = "image/jpeg") -> tuple[str, str, list[str]]:
+    """그림과 질문을 같이 보내 JSON 답을 받는다 (Gemini만)."""
+    candidates = _candidates(prefer_lite=False, gemini_only=True)
+    if not candidates:
+        raise LLMError("그림 점검에는 GEMINI_API_KEY가 필요합니다")
+    contents = [{"role": "user", "parts": [
+        {"inline_data": {"mime_type": mime, "data": base64.b64encode(image).decode()}},
+        {"text": text},
+    ]}]
+    return _try_models(candidates, lambda provider, model: _gemini_request(model, system, contents, True, 0.1))
 
 
 def parse_json(text: str) -> dict:

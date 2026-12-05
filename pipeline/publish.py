@@ -108,8 +108,22 @@ def run_log(inp: dict, texts: dict, image: dict, notion: dict, jobs: dict) -> st
     out += ["", "## 대표 이미지", ""]
     if image:
         out += [f"- 결과: {image.get('status')}", f"- 도구: {image.get('provider', '-')}",
-                f"- 이미지 프롬프트 ({image.get('prompt_version', '-')}, {image.get('prompt_model', '-')}): "
-                f"{image.get('prompt', '-')}", f"- seed: {image.get('seed', '-')}"]
+                f"- 최종 이미지 프롬프트 ({image.get('prompt_version', '-')}, {image.get('prompt_model', '-')}): "
+                f"{image.get('prompt', '-')}"]
+        for rnd in image.get("rounds", []):
+            chk = rnd.get("check")
+            if not chk:
+                verdict = "그림 점검 못 함 (Gemini 키 없음)"
+            elif chk.get("error"):
+                verdict = chk["error"]
+            elif chk.get("ok"):
+                verdict = f"그림 점검 통과 ({chk.get('model')})"
+            else:
+                verdict = f"그림 점검 걸림: {', '.join(chk.get('problems', []))} ({chk.get('notes', '')})"
+            out.append(f"- {rnd['n']}차: {rnd.get('provider')} · {verdict}")
+            out += [f"  - {f}" for f in rnd.get("filtered", [])]
+            if rnd["n"] > 1 or len(image.get("rounds", [])) > 1:
+                out.append(f"  - 프롬프트: {rnd.get('prompt')}")
         out += [f"- 건너뛴 경로: {e}" for e in image.get("errors", [])]
         if image.get("error"):
             out.append(f"- 오류: {image['error']}")
@@ -156,7 +170,8 @@ def main() -> None:
     archive.mkdir(parents=True, exist_ok=True)
     square, wide = config.OUT / "image.png", config.OUT / "image_wide.png"
     has_image = square.exists() and wide.exists()
-    complete = has_image and all(r and r.get("data") for r in texts.values())
+    image_safe = image.get("safe") is not False  # 그림 점검에서 걸린 이미지는 대표 결과로 안 씀
+    complete = has_image and image_safe and all(r and r.get("data") for r in texts.values())
 
     if has_image:
         Image.open(square).convert("RGB").save(archive / "대표이미지.jpg", quality=85)
