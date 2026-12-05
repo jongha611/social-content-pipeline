@@ -150,7 +150,7 @@ def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res:
         children.append(info_toggle(res, [f"본문 {stats.get('post_chars')}자, 첫 줄 {stats.get('first_line')}자 "
                                           f"(휴대폰에서 약 140자 뒤 접힘), 해시태그 {len(tags)}개",
                                           image_line(image)]))
-        title, chars = d["post"].strip().splitlines()[0][:60], stats.get("chars", 0)
+        title, chars = d["post"].strip().splitlines()[0][:100], stats.get("chars", 0)
     else:
         text = checks.x_text(d)
         children.append(callout(text, "✖️"))
@@ -159,7 +159,7 @@ def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res:
         if square.exists():
             children.append(image_block(notion.upload_png(square), "대표 이미지 (1080×1080)"))
         children.append(info_toggle(res, [image_line(image)]))
-        title, chars = d["post"].strip().splitlines()[0][:60], stats.get("chars", 0)
+        title, chars = d["post"].strip().splitlines()[0][:100], stats.get("chars", 0)
     return notion.create_page(data_source_id, properties(title, platform, inp, res, chars), children)
 
 
