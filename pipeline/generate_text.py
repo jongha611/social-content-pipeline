@@ -29,11 +29,15 @@ def _blog_context() -> dict:
     }
 
 
-def _review_blog(system: str, data: dict) -> tuple[dict, dict]:
-    """형식 검사를 통과한 블로그 글에서 틀린 기술 설명을 찾아 그 문장만 고친다 (사실 점검)."""
+def _review_blog(system: str, data: dict, memo: str) -> tuple[dict, dict]:
+    """형식 검사를 통과한 블로그 글을 메모와 대조해 점검한다 (사실 점검).
+
+    type fix 는 고치고(after가 비면 지움), type check 는 고치지 않고 '게시 전 확인' 목록에만 올린다.
+    """
     template, version = prompts.load("review.md")
-    user = prompts.fill(template, blog_title=data.get("title", ""), blog_body=data.get("body_markdown", ""))
-    info: dict = {"version": f"review {version}", "suggested": 0, "applied": [], "note": ""}
+    user = prompts.fill(template, memo=memo or "(없음)", blog_title=data.get("title", ""),
+                        blog_body=data.get("body_markdown", ""))
+    info: dict = {"version": f"review {version}", "suggested": 0, "applied": [], "checks": [], "note": ""}
     try:
         text, model, _ = llm.chat(system, [{"role": "user", "content": user}], temperature=0.2)
         info["model"] = model
@@ -43,17 +47,28 @@ def _review_blog(system: str, data: dict) -> tuple[dict, dict]:
         return data, info
     info["suggested"] = len(fixes)
     body = data.get("body_markdown", "")
-    applied = []
+    applied, missing = [], 0
     for fix in fixes:
         if not isinstance(fix, dict):
             continue
+        kind = str(fix.get("type", "fix")).strip().lower()
         before, after = str(fix.get("before", "")).strip(), str(fix.get("after", "")).strip()
-        if before and after and before != after and before in body:
-            body = body.replace(before, after, 1)
-            applied.append({"before": before, "after": after, "reason": str(fix.get("reason", "")).strip()})
+        reason = str(fix.get("reason", "")).strip()
+        if not before or before not in body:
+            missing += 1
+            continue
+        if kind == "check":
+            info["checks"].append({"sentence": before, "reason": reason})
+            continue
+        if before == after:
+            continue
+        body = body.replace(before, after, 1)
+        applied.append({"before": before, "after": after or "(지움)", "reason": reason})
+    body = re.sub(r"[ \t]{2,}", " ", body)
+    body = re.sub(r"\n{3,}", "\n\n", body)
+    if missing:
+        info["note"] = f"원문에서 못 찾은 제안 {missing}개는 건너뜀"
     if not applied:
-        if fixes:
-            info["note"] = "고칠 문장을 원문에서 찾지 못해 적용 안 함"
         return data, info
     revised = {**data, "body_markdown": body}
     problems, _ = checks.check_blog(revised)
@@ -102,9 +117,10 @@ def run(platform: str) -> dict:
     passed = not attempts[-1]["problems"]
     review = None
     if platform == "blog" and passed and data:
-        data, review = _review_blog(system, data)
+        data, review = _review_blog(system, data, inp["memo"])
         attempts[-1]["stats"] = checks.check_blog(data)[1]
-        print(f"[blog] 사실 점검: 제안 {review['suggested']}곳, 적용 {len(review['applied'])}곳 {review['note']}")
+        print(f"[blog] 사실 점검: 제안 {review['suggested']}곳, 고침 {len(review['applied'])}곳, "
+              f"확인 필요 {len(review['checks'])}곳 {review['note']}")
     status = ("통과" if len(attempts) == 1 else "재생성 후 통과") if passed else "실패"
     version = f"common {common_v} · {platform} {platform_v}" + (f" · {review['version']}" if review else "")
     return {

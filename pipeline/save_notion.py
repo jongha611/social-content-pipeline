@@ -86,10 +86,12 @@ def info_toggle(res: dict, extra: list[str]) -> dict:
                      + "".join(f" (자동 정리: {c})" for c in a.get("cleanup", [])))
     review = res.get("review")
     if review:
-        lines.append(f"사실 점검: 제안 {review.get('suggested', 0)}곳, 적용 {len(review.get('applied', []))}곳 "
-                     f"{review.get('note', '')}".strip())
+        lines.append(f"사실 점검: 제안 {review.get('suggested', 0)}곳, 고침 {len(review.get('applied', []))}곳, "
+                     f"확인 필요 {len(review.get('checks', []))}곳 {review.get('note', '')}".strip())
         for fix in review.get("applied", []):
             lines.append(f"고침: {fix['before']} → {fix['after']} ({fix.get('reason', '')})")
+        for chk in review.get("checks", []):
+            lines.append(f"확인 필요: {chk['sentence']} ({chk.get('reason', '')})")
     return {"object": "block", "type": "toggle",
             "toggle": {"rich_text": rich_text("생성 정보"),
                        "children": [text_block("bulleted_list_item", line) for line in lines]}}
@@ -120,6 +122,11 @@ def save_one(notion: Notion, data_source_id: str, platform: str, inp: dict, res:
         tags = checks._tags(d)
         children.append(callout(f"벨로그에 붙여넣을 때\n제목: {d['title']}\n포스트 소개: {d['intro']}\n"
                                 f"태그: {', '.join(t.lstrip('#') for t in tags)}", "📝"))
+        review_checks = (res.get("review") or {}).get("checks") or []
+        if review_checks:
+            children.append(callout("게시 전 확인할 문장 (사실 점검이 확실하지 않다고 표시)\n"
+                                    + "\n".join(f"- {c['sentence']} ({c.get('reason', '')})" for c in review_checks),
+                                    "🔎"))
         if wide.exists():
             children.append(image_block(notion.upload_png(wide), "벨로그 썸네일 (1200×628)"))
         children += to_blocks(d["body_markdown"])

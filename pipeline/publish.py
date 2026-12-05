@@ -33,10 +33,13 @@ def render(platform: str, res: dict, inp: dict, ext: str) -> str:
     stats = res["attempts"][-1]["stats"]
     if platform == "blog":
         tags = " ".join(f"`{t.lstrip('#')}`" for t in checks._tags(d))
+        checks_list = (res.get("review") or {}).get("checks") or []
         lines = [header(res, inp), f"# {d['title']}", "",
                  f"- 포스트 소개 (벨로그 소개 칸, 150자 이내): {d['intro']}",
                  f"- 태그: {tags}",
-                 f"- 썸네일: 대표이미지_가로.{ext}", "",
+                 f"- 썸네일: 대표이미지_가로.{ext}"]
+        lines += [f"- 게시 전 확인: {c['sentence']} ({c.get('reason', '')})" for c in checks_list]
+        lines += ["",
                  f"![썸네일](대표이미지_가로.{ext})", "", "---", "",
                  d["body_markdown"].strip()]
     elif platform == "instagram":
@@ -96,10 +99,12 @@ def run_log(inp: dict, texts: dict, image: dict, notion: dict, jobs: dict) -> st
         review = res.get("review")
         if review:
             out.append(f"- {label} 사실 점검 ({review.get('version')}, {review.get('model', '-')}): "
-                       f"제안 {review.get('suggested', 0)}곳, 적용 {len(review.get('applied', []))}곳 "
-                       f"{review.get('note', '')}".rstrip())
+                       f"제안 {review.get('suggested', 0)}곳, 고침 {len(review.get('applied', []))}곳, "
+                       f"확인 필요 {len(review.get('checks', []))}곳 {review.get('note', '')}".rstrip())
             for fix in review.get("applied", []):
                 out.append(f"  - 고침: {fix['before']} → {fix['after']} ({fix.get('reason', '')})")
+            for chk in review.get("checks", []):
+                out.append(f"  - 확인 필요: {chk['sentence']} ({chk.get('reason', '')})")
     out += ["", "## 대표 이미지", ""]
     if image:
         out += [f"- 결과: {image.get('status')}", f"- 도구: {image.get('provider', '-')}",
