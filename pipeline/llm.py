@@ -54,7 +54,14 @@ def _cloudflare(model: str, system: str, messages: list[dict], json_mode: bool, 
         "temperature": temperature,
         "max_tokens": 4096,
     }
-    r = requests.post(url, headers={"Authorization": f"Bearer {os.environ['CF_API_TOKEN']}"}, json=body, timeout=180)
+    headers = {"Authorization": f"Bearer {os.environ['CF_API_TOKEN']}"}
+    if json_mode:  # JSON 모드를 지원하는 모델이면 JSON으로만 답하게 한다
+        r = requests.post(url, headers=headers, json={**body, "response_format": {"type": "json_object"}},
+                          timeout=180)
+        if r.status_code == 400:  # 지원하지 않으면 JSON 모드 없이 다시
+            r = requests.post(url, headers=headers, json=body, timeout=180)
+    else:
+        r = requests.post(url, headers=headers, json=body, timeout=180)
     if r.status_code != 200:
         raise LLMError(f"cloudflare {model} HTTP {r.status_code}: {r.text[:300]}")
     data = r.json()

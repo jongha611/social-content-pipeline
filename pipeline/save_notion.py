@@ -83,6 +83,12 @@ def info_toggle(res: dict, extra: list[str]) -> dict:
              f"형식 검사: {res.get('status')} (시도 {len(res.get('attempts', []))}번)"] + extra
     for a in res.get("attempts", []):
         lines.append(f"{a['n']}차: " + ("통과" if not a["problems"] else " / ".join(a["problems"])))
+    review = res.get("review")
+    if review:
+        lines.append(f"사실 점검: 제안 {review.get('suggested', 0)}곳, 적용 {len(review.get('applied', []))}곳 "
+                     f"{review.get('note', '')}".strip())
+        for fix in review.get("applied", []):
+            lines.append(f"고침: {fix['before']} → {fix['after']} ({fix.get('reason', '')})")
     return {"object": "block", "type": "toggle",
             "toggle": {"rich_text": rich_text("생성 정보"),
                        "children": [text_block("bulleted_list_item", line) for line in lines]}}

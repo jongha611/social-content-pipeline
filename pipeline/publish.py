@@ -91,6 +91,13 @@ def run_log(inp: dict, texts: dict, image: dict, notion: dict, jobs: dict) -> st
             out.append(f"- {label} {a['n']}차 ({a['model']}): {verdict}" + (f" · {stats}" if stats else ""))
             for skipped in a.get("fallbacks", []):
                 out.append(f"  - 건너뛴 모델: {skipped}")
+        review = res.get("review")
+        if review:
+            out.append(f"- {label} 사실 점검 ({review.get('version')}, {review.get('model', '-')}): "
+                       f"제안 {review.get('suggested', 0)}곳, 적용 {len(review.get('applied', []))}곳 "
+                       f"{review.get('note', '')}".rstrip())
+            for fix in review.get("applied", []):
+                out.append(f"  - 고침: {fix['before']} → {fix['after']} ({fix.get('reason', '')})")
     out += ["", "## 대표 이미지", ""]
     if image:
         out += [f"- 결과: {image.get('status')}", f"- 도구: {image.get('provider', '-')}",

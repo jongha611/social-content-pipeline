@@ -29,6 +29,41 @@ def _blog_context() -> dict:
     }
 
 
+def _review_blog(system: str, data: dict) -> tuple[dict, dict]:
+    """형식 검사를 통과한 블로그 글에서 틀린 기술 설명을 찾아 그 문장만 고친다 (사실 점검)."""
+    template, version = prompts.load("review.md")
+    user = prompts.fill(template, blog_title=data.get("title", ""), blog_body=data.get("body_markdown", ""))
+    info: dict = {"version": f"review {version}", "suggested": 0, "applied": [], "note": ""}
+    try:
+        text, model, _ = llm.chat(system, [{"role": "user", "content": user}], temperature=0.2)
+        info["model"] = model
+        fixes = llm.parse_json(text).get("fixes") or []
+    except Exception as e:
+        info["note"] = f"사실 점검 실패, 원문 유지: {e}"[:300]
+        return data, info
+    info["suggested"] = len(fixes)
+    body = data.get("body_markdown", "")
+    applied = []
+    for fix in fixes:
+        if not isinstance(fix, dict):
+            continue
+        before, after = str(fix.get("before", "")).strip(), str(fix.get("after", "")).strip()
+        if before and after and before != after and before in body:
+            body = body.replace(before, after, 1)
+            applied.append({"before": before, "after": after, "reason": str(fix.get("reason", "")).strip()})
+    if not applied:
+        if fixes:
+            info["note"] = "고칠 문장을 원문에서 찾지 못해 적용 안 함"
+        return data, info
+    revised = {**data, "body_markdown": body}
+    problems, _ = checks.check_blog(revised)
+    if problems:
+        info["note"] = "고친 글이 형식 검사에 걸려 원문 유지: " + " / ".join(problems)
+        return data, info
+    info["applied"] = applied
+    return revised, info
+
+
 def run(platform: str) -> dict:
     inp = _read("input.json")
     system, common_v = prompts.load("common.md")
@@ -57,14 +92,21 @@ def run(platform: str) -> dict:
         ]
 
     passed = not attempts[-1]["problems"]
+    review = None
+    if platform == "blog" and passed and data:
+        data, review = _review_blog(system, data)
+        attempts[-1]["stats"] = checks.check_blog(data)[1]
+        print(f"[blog] 사실 점검: 제안 {review['suggested']}곳, 적용 {len(review['applied'])}곳 {review['note']}")
     status = ("통과" if len(attempts) == 1 else "재생성 후 통과") if passed else "실패"
+    version = f"common {common_v} · {platform} {platform_v}" + (f" · {review['version']}" if review else "")
     return {
         "platform": platform,
         "status": status,
         "data": data,
         "attempts": attempts,
+        "review": review,
         "model": attempts[-1]["model"],
-        "prompt_version": f"common {common_v} · {platform} {platform_v}",
+        "prompt_version": version,
     }
 
 
