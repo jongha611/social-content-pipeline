@@ -113,6 +113,19 @@ def check_image(img: Image.Image) -> dict | None:
             "model": model, "version": f"image_check {version}"}
 
 
+def fit_wide(img: Image.Image, size=(1200, 628)) -> Image.Image:
+    """정사각형 그림을 자르지 않고 가로 캔버스 가운데에 놓는다. 여백은 그림 테두리 평균 색으로 채운다."""
+    w, h = size
+    sq = center_crop(img, 1, 1).convert("RGB")
+    small = sq.resize((h, h), Image.LANCZOS)
+    px = sq.load(); n = sq.size[0]
+    edge = [px[x, y] for x in range(0, n, 8) for y in (0, n - 1)] + [px[x, y] for y in range(0, n, 8) for x in (0, n - 1)]
+    bg = tuple(sum(c[i] for c in edge) // len(edge) for i in range(3))
+    canvas = Image.new("RGB", size, bg)
+    canvas.paste(small, ((w - h) // 2, 0))
+    return canvas
+
+
 def center_crop(img: Image.Image, ratio_w: float, ratio_h: float) -> Image.Image:
     w, h = img.size
     target = ratio_w / ratio_h
@@ -148,7 +161,7 @@ def main() -> None:
         info.update({"prompt": made["prompt"], "prompt_version": made["version"], "prompt_model": made["model"],
                      "provider": provider, "source_size": list(img.size)})
         center_crop(img, 1, 1).resize((1080, 1080), Image.LANCZOS).save(config.OUT / "image.png")
-        center_crop(img, 1.91, 1).resize((1200, 628), Image.LANCZOS).save(config.OUT / "image_wide.png")
+        fit_wide(img).save(config.OUT / "image_wide.png")
         info["status"] = {True: "성공 (그림 점검 통과)", None: "성공 (그림 점검 못 함)",
                           False: "점검 실패 (사람이 확인 필요)"}[info["safe"]]
     except Exception as e:
