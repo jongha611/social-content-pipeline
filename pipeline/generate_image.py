@@ -36,7 +36,7 @@ def cloudflare(prompt: str, seed: int) -> bytes:
     account, token = os.environ["CF_ACCOUNT_ID"], os.environ["CF_API_TOKEN"]
     url = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{config.CLOUDFLARE_IMAGE_MODEL}"
     r = requests.post(url, headers={"Authorization": f"Bearer {token}"},
-                      json={"prompt": prompt, "steps": 8, "seed": seed}, timeout=120)
+                      json={"prompt": prompt, "steps": 8}, timeout=120)  # 이 모델은 seed를 받지 않음
     if r.status_code != 200:
         raise RuntimeError(f"cloudflare HTTP {r.status_code}: {r.text[:300]}")
     if r.headers.get("content-type", "").startswith("image/"):
