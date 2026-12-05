@@ -1,0 +1,216 @@
+# 주제 하나로 벨로그 글, 인스타그램 캡션, X 글, 대표 이미지를 만들어 노션과 저장소에 저장한다.
+# 실행 방법: 이슈 폼(콘텐츠 만들기)으로 요청하거나, Actions 탭에서 Run workflow로 직접 실행.
+name: 소셜 콘텐츠 자동 생성
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 주제
+        required: true
+        type: string
+      memo:
+        description: 내 메모 (선택)
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write   # 결과물 커밋
+  issues: write     # 요청 이슈에 결과 댓글
+
+env:
+  NOTION_DATA_SOURCE_ID: 42dbfc8c-a20c-8171-8f07-000b81ed2993
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  input:
+    name: 1. 주제 입력
+    # 공개 저장소라 아무나 이슈를 열 수 있으므로, 주인이 연 요청이나 주인이 '생성' 라벨을 단 요청만 실행
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'opened' &&
+       github.event.issue.author_association == 'OWNER' &&
+       contains(github.event.issue.labels.*.name, '콘텐츠 요청')) ||
+      (github.event.action == 'labeled' && github.event.label.name == '생성')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: 이슈 폼에서 주제와 메모 읽기
+        env:   # 이슈 내용은 셸에 직접 넣지 않고 환경 변수로만 넘긴다 (스크립트 주입 방지)
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          INPUT_TOPIC: ${{ inputs.topic }}
+          INPUT_MEMO: ${{ inputs.memo }}
+        run: python -m pipeline.parse_input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: input
+          path: out/input.json
+
+  blog:
+    name: 2. 벨로그 글
+    needs: input
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: input
+          path: out
+      - name: 글 생성과 형식 검사
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: python -m pipeline.generate_text --platform blog
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: text-blog
+          path: out/text-blog.json
+          if-no-files-found: ignore
+
+  sns:
+    name: 3. ${{ matrix.label }} 글
+    needs: blog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: instagram
+            label: 인스타그램
+          - platform: x
+            label: X
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: input
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: text-blog
+          path: out
+      - name: 블로그 글을 줄여 쓰고 형식 검사
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: python -m pipeline.generate_text --platform ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: text-${{ matrix.platform }}
+          path: out/text-${{ matrix.platform }}.json
+          if-no-files-found: ignore
+
+  image:
+    name: 3. 대표 이미지
+    needs: blog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: input
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: text-blog
+          path: out
+      - name: 이미지 프롬프트 만들고 이미지 생성
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: python -m pipeline.generate_image
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: image
+          path: |
+            out/image.json
+            out/image.png
+            out/image_wide.png
+          if-no-files-found: ignore
+
+  save:
+    name: 4. 노션 저장과 결과물 커밋
+    needs: [input, blog, sns, image]
+    if: always() && needs.input.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: 노션 보관함에 플랫폼별로 저장
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: python -m pipeline.save_notion
+      - name: 결과물과 실행 기록 파일 쓰기
+        if: always()
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+        run: python -m pipeline.publish
+      - name: 커밋하고 푸시
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add 결과물 실행기록
+          if git diff --cached --quiet; then
+            echo "바뀐 파일 없음"
+            exit 0
+          fi
+          git commit -F out/commit_msg.txt
+          for i in 1 2 3; do
+            if git pull --rebase -X theirs origin main && git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+      - name: 요청 이슈에 결과 댓글 달고 닫기
+        if: always() && github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment "$ISSUE" --body-file out/comment.md
+          gh issue close "$ISSUE" --reason completed

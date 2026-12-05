@@ -1,0 +1,89 @@
+"""플랫폼 하나의 글을 만들고, 형식 검사를 통과할 때까지 최대 두 번 더 다시 만든다.
+
+블로그는 주제와 메모로 쓰고, 인스타그램과 X는 완성된 블로그 글을 줄여서 쓴다.
+"""
+import argparse
+import json
+import re
+import sys
+import traceback
+
+from . import checks, config, llm, prompts
+from .safety import scrub
+
+
+def _read(name: str) -> dict:
+    return json.loads((config.OUT / name).read_text(encoding="utf-8"))
+
+
+def _blog_context() -> dict:
+    blog = _read("text-blog.json")
+    d = blog.get("data") or {}
+    body = d.get("body_markdown", "")
+    headings = re.findall(r"^##\s+(.+)$", body, re.M)
+    return {
+        "blog_title": d.get("title", ""),
+        "blog_intro": d.get("intro", ""),
+        "blog_headings": " / ".join(h.strip() for h in headings),
+        "blog_body": body[:3500],
+    }
+
+
+def run(platform: str) -> dict:
+    inp = _read("input.json")
+    system, common_v = prompts.load("common.md")
+    template, platform_v = prompts.load(config.PLATFORMS[platform]["prompt"])
+    values = {"topic": inp["topic"], "memo": inp["memo"] or "(없음)"}
+    if platform != "blog":
+        values.update(_blog_context())
+    messages = [{"role": "user", "content": prompts.fill(template, **values)}]
+
+    attempts, data = [], None
+    for n in range(1, config.MAX_RETRIES + 2):
+        text, model, fallbacks = llm.chat(system, messages)
+        try:
+            data = llm.parse_json(text)
+            problems, stats = checks.CHECKERS[platform](data)
+        except (ValueError, json.JSONDecodeError) as e:
+            data, problems, stats = None, [f"JSON 형식으로 답하지 않았다 ({e})"], {}
+        attempts.append({"n": n, "model": model, "problems": problems, "stats": stats, "fallbacks": fallbacks})
+        print(f"[{platform}] {n}차 {model}: {'통과' if not problems else ' / '.join(problems)}")
+        if not problems:
+            break
+        messages += [
+            {"role": "assistant", "content": text},
+            {"role": "user", "content": "형식 검사에서 걸린 점:\n- " + "\n- ".join(problems)
+                                        + "\n이 점만 고쳐서 같은 JSON 형식으로 다시 답해라."},
+        ]
+
+    passed = not attempts[-1]["problems"]
+    status = ("통과" if len(attempts) == 1 else "재생성 후 통과") if passed else "실패"
+    return {
+        "platform": platform,
+        "status": status,
+        "data": data,
+        "attempts": attempts,
+        "model": attempts[-1]["model"],
+        "prompt_version": f"common {common_v} · {platform} {platform_v}",
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--platform", choices=list(config.PLATFORMS), required=True)
+    platform = parser.parse_args().platform
+    config.OUT.mkdir(exist_ok=True)
+    out_path = config.OUT / f"text-{platform}.json"
+    try:
+        result = run(platform)
+    except Exception as e:  # 실패해도 기록을 남겨서 저장 단계가 이유를 보고할 수 있게
+        result = {"platform": platform, "status": "오류", "error": f"{type(e).__name__}: {e}",
+                  "trace": traceback.format_exc()[-2000:]}
+        out_path.write_text(json.dumps(scrub(result), ensure_ascii=False, indent=2), encoding="utf-8")
+        print(result["error"], file=sys.stderr)
+        sys.exit(1)
+    out_path.write_text(json.dumps(scrub(result), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

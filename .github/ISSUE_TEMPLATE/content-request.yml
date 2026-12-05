@@ -1,0 +1,26 @@
+name: 콘텐츠 만들기
+description: 주제를 넣으면 벨로그 글, 인스타그램 캡션, X 글, 대표 이미지를 만들어 노션 보관함에 저장합니다.
+title: "[콘텐츠] "
+labels: ["콘텐츠 요청"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        저장소 주인이 연 요청은 바로 실행됩니다. 다른 사람이 연 요청은 주인이 `생성` 라벨을 달면 실행됩니다.
+        결과는 몇 분 뒤 이 이슈에 댓글로 달립니다.
+  - type: input
+    id: topic
+    attributes:
+      label: 주제
+      description: 한 줄로 적어 주세요.
+      placeholder: 예) 도커 이미지와 컨테이너의 차이
+    validations:
+      required: true
+  - type: textarea
+    id: memo
+    attributes:
+      label: 내 메모 (선택)
+      description: 직접 겪은 일, 막힌 점, 코드 조각, 참고 링크를 적어 주세요. 넣을수록 내 글이 되고 지어낸 내용이 줄어듭니다. 비공개 정보는 넣지 마세요.
+      placeholder: 예) 컨테이너를 지웠더니 데이터가 같이 사라졌다. 볼륨을 붙여서 해결
+    validations:
+      required: false
