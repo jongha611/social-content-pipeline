@@ -87,7 +87,8 @@ def run_log(inp: dict, texts: dict, image: dict, notion: dict, jobs: dict) -> st
             out.append(f"- {label}: 오류 · {res['error']}")
         for a in res.get("attempts", []):
             verdict = "통과" if not a["problems"] else " / ".join(a["problems"])
-            out.append(f"- {label} {a['n']}차 ({a['model']}): {verdict} · {_stats(a.get('stats', {}))}")
+            stats = _stats(a.get("stats", {}))
+            out.append(f"- {label} {a['n']}차 ({a['model']}): {verdict}" + (f" · {stats}" if stats else ""))
             for skipped in a.get("fallbacks", []):
                 out.append(f"  - 건너뛴 모델: {skipped}")
     out += ["", "## 대표 이미지", ""]

@@ -36,7 +36,8 @@ class Notion:
             if r.status_code == 401:
                 hint = " (NOTION_TOKEN 시크릿 값을 확인하세요)"
             elif r.status_code == 404:
-                hint = " (노션 페이지 ••• → 연결에서 social-content-bot을 추가했는지 확인하세요)"
+                hint = (" (노션 개발자 연결 social-content-bot → 콘텐츠 사용 권한 탭에서 "
+                        "'소셜 콘텐츠 자동 생성 · 세미나 C' 페이지를 골랐는지 확인하세요)")
             raise NotionError(f"{method} {path} HTTP {r.status_code}: {r.text[:300]}{hint}")
         return r.json()
 
