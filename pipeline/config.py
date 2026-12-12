@@ -9,6 +9,7 @@ RUN_LOGS = ROOT / "실행기록"
 
 # 글 생성 모델. 위에서부터 시도하고, 할당량 초과나 모델 없음이면 다음으로 넘어간다.
 GEMINI_MODELS = [
+    "gemini-4-neon",            # 글 쓰기·사실 점검 기본 모델
     "gemini-flash-latest",
     "gemini-3.6-flash",
     "gemini-3.5-flash",
@@ -23,6 +24,12 @@ CLOUDFLARE_TEXT_MODELS = [
     "@cf/qwen/qwen3-30b-a3b-fp8",
 ]
 CLOUDFLARE_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+
+# 역할별로 먼저 시도할 모델. 실패하면 GEMINI_MODELS 순서로 넘어간다.
+IMAGE_PROMPT_MODELS = ["gemini-4-hydrogen"]   # 이미지 프롬프트 쓰기
+IMAGE_CHECK_MODELS = ["gemini-4-neon"]        # 그림 점검 (그림을 보고 판단)
+# 그림 그리기. Gemini 4 Neon은 글만 출력해서 그림은 Gemini 이미지 모델이 그린다. 막히면 Cloudflare FLUX.
+GEMINI_IMAGE_MODEL = "gemini-nano-banana-3"
 
 PLATFORMS = {
     "blog": {"label": "블로그(벨로그)", "file": "블로그.md", "prompt": "blog.md"},
