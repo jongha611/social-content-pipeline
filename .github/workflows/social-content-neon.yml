@@ -3,7 +3,10 @@
 name: 소셜 콘텐츠 자동 생성 (Neon 실험판)
 
 on:
-  # 실험판은 Actions 탭에서 직접 골라 실행할 때만 돈다 (이슈로는 기본 워크플로만 실행)
+  # 실험판 이슈 폼(라벨 'Neon 요청')으로 연 이슈나 Actions 탭 수동 실행으로만 돈다.
+  # 기본 이슈 폼('콘텐츠 요청')으로 연 이슈는 기본 워크플로만 실행한다.
+  issues:
+    types: [opened]
   workflow_dispatch:
     inputs:
       topic:
@@ -27,6 +30,10 @@ env:
 jobs:
   input:
     name: 1. 주제 입력
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.author_association == 'OWNER' &&
+       contains(github.event.issue.labels.*.name, 'Neon 요청'))
     # 공개 저장소라 아무나 이슈를 열 수 있으므로, 주인이 연 요청이나 주인이 '생성' 라벨을 단 요청만 실행
     runs-on: ubuntu-latest
     timeout-minutes: 5
