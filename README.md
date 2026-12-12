@@ -5,7 +5,7 @@
 플랫폼은 벨로그(본진, 국내 개발자용 기술 글) + 링크드인(채용 담당자·현업 엔지니어용 알림, 한국어) + X(해외 AI 커뮤니티용 알림, 영어)입니다. 처음엔 인스타그램·X(한국어)로 만들었다가 구직 목적에 맞게 바꿨습니다 (이유는 `프롬프트템플릿.md`).
 
 - 협업 도구(노션) 페이지 보기 링크: https://jongha611.notion.site/C-42dbfc8ca20c817da4d5fcef6bb86fbf
-- 주제 입력 폼: [콘텐츠 만들기](../../issues/new?template=content-request.yml)
+- 주제 입력 폼: [콘텐츠 만들기](../../issues/new?template=content-request.yml) · 실험판 [콘텐츠 만들기 (Neon 실험판)](../../issues/new?template=content-request-neon.yml)
 
 ![워크플로우 구조](워크플로우구조.png)
 
@@ -24,15 +24,20 @@
 |---|---|
 | 입력 폼 | GitHub 이슈 폼 |
 | 자동화 워크플로우 | GitHub Actions |
-| 글 생성, 사실 점검, 그림 점검 | Gemini API (무료 등급) · 대체 경로 Cloudflare Workers AI 글 모델 |
+| 글 생성, 사실 점검 | Gemini API `gemini-flash-latest` · 대체 경로 Cloudflare Workers AI 글 모델(Llama 3.3 70B → Qwen3 30B) |
+| 이미지 프롬프트, 그림 점검 | Gemini API `gemini-3.5-flash-lite` |
 | 이미지 생성 | Cloudflare Workers AI · FLUX.1 schnell · 대체 경로 Pollinations |
+
+Gemini API는 무료 등급이 아니라 결제 계정을 연결한 Tier 1(유료)입니다. 기본판 한 번 실행은 수십 원 수준이고, 지금까지 실제 청구액은 크레딧 등 절감이 적용돼 0원입니다.
+
+위 표는 기본판입니다. 더 비싼 모델을 써 보는 [Neon 실험판](#neon-실험판)이 따로 있고, 기본판 구성은 바뀌지 않았습니다.
 | 저장 | 노션 (Notion API) + 이 저장소의 `결과물/` 폴더 |
 
 ## 산출물 위치
 
 | 미션 산출물 | 파일 |
 |---|---|
-| 1. 자동화 워크플로우 | `.github/workflows/social-content.yml`, `pipeline/`, `.github/ISSUE_TEMPLATE/content-request.yml` |
+| 1. 자동화 워크플로우 | `.github/workflows/social-content.yml`, `pipeline/`, `.github/ISSUE_TEMPLATE/content-request.yml` (Neon 실험판은 아래 따로) |
 | 1. 워크플로우 구조 스크린샷 | `워크플로우구조.png` (구조도), `결과물/실행화면_6차.png` (실제 GitHub Actions 실행 화면) |
 | 1. 단계별 역할과 연결 구조 설명 | `워크플로우설명.md` |
 | 2. 플랫폼별 글 | `결과물/블로그.md`, `결과물/링크드인.md`, `결과물/X_트위터.md` |
@@ -52,6 +57,11 @@
 | 4차 | [#4](../../issues/4) 같은 주제 | 글은 정상, 이미지에 로고 → 보류 | [실행기록](실행기록/20261205-144007-i4.md) |
 | 5차 | [#5](../../issues/5) 같은 주제 | 모든 검사 통과 (인스타그램·X 버전의 최종) | [실행기록](실행기록/20261205-144619-i5.md) |
 | 6차 | [#6](../../issues/6) 플랫폼 변경 반영 | 링크드인·X(영어)로 바꾼 뒤 모든 검사 한 번에 통과 → `결과물/` 대표 결과 | [실행기록](실행기록/20261205-161934-i6.md) |
+| 동작 확인 | 수동 실행 · AICE Associate 자격증 | 다른 주제로 동작 확인, 모든 검사 통과 | [실행기록](실행기록/20261213-010004-manual.md) |
+| 7차 | [#7](../../issues/7) 인공지능의 최근 동향 | 메모 없이 동작 확인, 모든 검사 통과 | [실행기록](실행기록/20261213-011131-i7.md) |
+| 8차 | [#8](../../issues/8) 세이코 SBTQ041 장단점 (메모 있음) | 개발 밖 주제로 동작 확인, 모든 검사 통과 | [실행기록](실행기록/20261213-013159-i8.md) |
+
+7차 이후 결과는 `결과물/기록/`에만 두고, `결과물/` 맨 위 대표 결과는 6차로 유지합니다 (통과한 실행이 대표 결과를 덮어쓰기 때문에 6차로 되돌려 둠).
 
 무엇을 왜 고쳤는지는 `프롬프트템플릿.md`의 수정 과정 기록에 있습니다.
 
@@ -62,6 +72,21 @@
 3. 몇 분 뒤 이슈에 결과 댓글이 달립니다 (노션 링크, 결과 파일, 실행 기록)
 
 Actions 탭 → 소셜 콘텐츠 자동 생성 → Run workflow 로 직접 실행할 수도 있습니다.
+
+노션 보관함은 `실행` 열(날짜 · 주제 · 실행 번호)로 실행별로 묶어 볼 수 있습니다. 본 페이지에는 최근 7일 결과만 보이고, 그보다 오래된 결과는 하위 페이지 `아카이브`에서 같은 보관함을 보여 줍니다 (행을 옮기지 않고 보기만 나눔).
+
+## Neon 실험판
+
+고급 모델을 써 보려고 기본판을 복사해 따로 만든 실험판입니다. 기본판 파일은 그대로 두고 `_neon` 복사본만 바꿨습니다. 저장소 주인이 연 요청만 실행되고, 비용이 기본판보다 더 듭니다.
+
+| 항목 | 내용 |
+|---|---|
+| 실행 | 이슈 폼 [콘텐츠 만들기 (Neon 실험판)](../../issues/new?template=content-request-neon.yml) (`Neon 요청` 라벨이 자동으로 붙음) 또는 Actions → 소셜 콘텐츠 자동 생성 (Neon 실험판) → Run workflow |
+| 파일 | `.github/workflows/social-content-neon.yml`, `.github/ISSUE_TEMPLATE/content-request-neon.yml`, `pipeline/*_neon.py`, `prompts/*_neon.md` |
+| 글 생성, 사실 점검, 그림 점검 | Gemini `gemini-4-neon` (막히면 기본판 Gemini 목록 → Cloudflare 글 모델) |
+| 이미지 프롬프트 | Gemini `gemini-4-hydrogen` |
+| 이미지 생성 | Gemini `gemini-nano-banana-3` → Cloudflare FLUX.1 schnell → Pollinations |
+| 저장 | 기본판과 같은 노션 보관함과 `결과물/` (`pipeline/save_notion.py` 공용) |
 
 ## 필요한 시크릿
 
