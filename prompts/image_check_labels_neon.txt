@@ -1,0 +1,9 @@
+# 그림 점검(image_check_neon.md) 답의 각 항목이 true일 때 붙는 이름. 형식: 항목: 이름
+# 이 이름이 노션·실행기록에 '걸린 점'으로 남고, 다시 그릴 때 image_redraw_neon.md의 {feedback}으로 모델에게 간다.
+# 항목을 늘리려면 image_check_neon.md의 JSON 형식에도 같은 항목을 넣는다.
+logo: 로고·상표처럼 보이는 것
+text: 읽을 수 있는 글자
+face: 사람 얼굴
+broken: 깨진 형태
+off_topic: 주제와 맞지 않거나 대상을 틀리게 그림
+too_small: 대상이 너무 작아 썸네일에서 안 보임

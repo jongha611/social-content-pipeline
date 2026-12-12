@@ -35,8 +35,8 @@ GEMINI_IMAGE_MODEL = "gemini-nano-banana-3"
 
 PLATFORMS = {
     "blog": {"label": "블로그(벨로그)", "file": "블로그.md", "prompt": "blog_neon.md"},
-    "linkedin": {"label": "링크드인", "file": "링크드인.md", "prompt": "linkedin.md"},
-    "x": {"label": "X", "file": "X_트위터.md", "prompt": "x.md"},  # X는 해외 AI 커뮤니티용 영어 글
+    "linkedin": {"label": "링크드인", "file": "링크드인.md", "prompt": "linkedin_neon.md"},
+    "x": {"label": "X", "file": "X_트위터.md", "prompt": "x_neon.md"},  # X는 해외 AI 커뮤니티용 영어 글
 }
 
 MAX_RETRIES = 2          # 형식 검사에 걸리면 최대 두 번 더 생성

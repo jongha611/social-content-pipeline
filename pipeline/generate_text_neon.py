@@ -36,7 +36,7 @@ def _review_blog(system: str, data: dict, memo: str) -> tuple[dict, dict]:
 
     type fix 는 고치고(after가 비면 지움), type check 는 고치지 않고 '게시 전 확인' 목록에만 올린다.
     """
-    template, version = prompts.load("review.md")
+    template, version = prompts.load("review_neon.md")
     user = prompts.fill(template, memo=memo or "(없음)", blog_title=data.get("title", ""),
                         blog_body=data.get("body_markdown", ""))
     info: dict = {"version": f"review {version}", "suggested": 0, "applied": [], "checks": [], "note": ""}
@@ -85,6 +85,7 @@ def run(platform: str) -> dict:
     inp = _read("input.json")
     system, common_v = prompts.load("common_neon.md")
     template, platform_v = prompts.load(config.PLATFORMS[platform]["prompt"])
+    retry_template, _ = prompts.load("retry_format_neon.md")
     values = {"topic": inp["topic"], "memo": inp["memo"] or "(없음)"}
     if platform != "blog":
         values.update(_blog_context())
@@ -112,8 +113,7 @@ def run(platform: str) -> dict:
             break
         messages += [
             {"role": "assistant", "content": text},
-            {"role": "user", "content": "형식 검사에서 걸린 점:\n- " + "\n- ".join(problems)
-                                        + "\n이 점만 고쳐서 같은 JSON 형식으로 다시 답해라."},
+            {"role": "user", "content": prompts.fill(retry_template, problems="\n- ".join(problems))},
         ]
 
     passed = not attempts[-1]["problems"]
