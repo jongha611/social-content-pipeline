@@ -27,11 +27,11 @@
 | 글 생성, 사실 점검 | Gemini API `gemini-flash-latest` · 대체 경로 Cloudflare Workers AI 글 모델(Llama 3.3 70B → Qwen3 30B) |
 | 이미지 프롬프트, 그림 점검 | Gemini API `gemini-3.5-flash-lite` |
 | 이미지 생성 | Cloudflare Workers AI · FLUX.1 schnell · 대체 경로 Pollinations |
+| 저장 | 노션 (Notion API) + 이 저장소의 `결과물/` 폴더 |
 
 Gemini API는 무료 등급이 아니라 결제 계정을 연결한 Tier 1(유료)입니다. 기본판 한 번 실행은 수십 원 수준이고, 지금까지 실제 청구액은 절감이 적용돼 0원입니다.
 
 위 표는 기본판입니다. 더 비싼 모델을 써 보는 [Neon 실험판](#neon-실험판)이 따로 있고, 기본판 구성은 바뀌지 않았습니다.
-| 저장 | 노션 (Notion API) + 이 저장소의 `결과물/` 폴더 |
 
 ## 산출물 위치
 
