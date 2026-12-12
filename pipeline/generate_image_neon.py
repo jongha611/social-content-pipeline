@@ -23,34 +23,32 @@ from PIL import Image
 from . import config_neon as config, llm_neon as llm, prompts
 from .safety import scrub
 
-# 이미지 프롬프트에 있으면 실제 로고가 그려질 수 있는 말
-BRAND_WORDS = ["logo", "brand", "trademark", "social media", "instagram", "facebook", "twitter",
-               "youtube", "tiktok", "github", "linkedin", "velog", "notion", "google", "apple",
-               "app icon", "company name"]
 MAX_ROUNDS = 3
 
 
 def make_image_prompt(inp: dict, blog: dict, feedback: str | None = None) -> dict:
-    system, _ = prompts.load("common_neon.md")
-    template, version = prompts.load("image_neon.md")
+    system, _ = prompts.load("common.md")
+    template, version = prompts.load("image.md")
     d = blog.get("data") or {}
     user = prompts.fill(template, topic=inp["topic"], memo=inp.get("memo") or "(없음)",
                         blog_title=d.get("title", ""), blog_intro=d.get("intro", ""))
     if feedback:
-        user += f"\n\n이전 그림 점검에서 걸린 점: {feedback}\n이 점이 생기지 않는 장면으로 바꿔라."
+        redraw, _ = prompts.load("image_redraw.md")
+        user += "\n\n" + prompts.fill(redraw, feedback=feedback)
     messages = [{"role": "user", "content": user}]
+    banned = prompts.load_lines("image_banned_words.txt")  # 있으면 실제 로고가 그려질 수 있는 말
+    brand_retry, _ = prompts.load("image_brand_retry.md")
     filtered: list[str] = []
     prompt, model = "", ""
     for _ in range(3):
         text, model, _ = llm.chat(system, messages, prefer=config.IMAGE_PROMPT_MODELS)
         prompt = str(llm.parse_json(text).get("image_prompt", "")).strip()
-        bad = [w for w in BRAND_WORDS if re.search(rf"\b{re.escape(w)}s?\b", prompt.lower())]
+        bad = [w for w in banned if re.search(rf"\b{re.escape(w)}s?\b", prompt.lower())]
         if prompt and not bad:
             break
         filtered.append(f"걸러낸 말: {', '.join(bad) or '빈 프롬프트'}")
         messages += [{"role": "assistant", "content": text},
-                     {"role": "user", "content": f"이미지 프롬프트에 실제 브랜드를 떠올리게 하는 말({', '.join(bad)})이 있다. "
-                                                 "그런 것 없이 이름 없는 도형으로 다시 써라. 같은 JSON 형식."}]
+                     {"role": "user", "content": prompts.fill(brand_retry, bad_words=", ".join(bad))}]
     if not prompt:
         raise RuntimeError("이미지 프롬프트가 비어 있음")
     return {"prompt": prompt, "version": f"image {version}", "model": model, "filtered": filtered}
@@ -105,8 +103,8 @@ def check_image(img: Image.Image, topic: str = "", memo: str = "") -> dict | Non
     """Gemini로 그림을 점검한다. 키가 없거나 점검이 실패하면 None."""
     if not os.environ.get("GEMINI_API_KEY"):
         return None
-    system, _ = prompts.load("common_neon.md")
-    template, version = prompts.load("image_check_neon.md")
+    system, _ = prompts.load("common.md")
+    template, version = prompts.load("image_check.md")
     template = prompts.fill(template, topic=topic or "(없음)", memo=memo or "(없음)")
     buf = io.BytesIO()
     img.resize((768, 768)).save(buf, "JPEG", quality=85)
@@ -115,10 +113,7 @@ def check_image(img: Image.Image, topic: str = "", memo: str = "") -> dict | Non
         result = llm.parse_json(text)
     except Exception as e:
         return {"error": f"그림 점검 실패: {e}"[:300], "version": f"image_check {version}"}
-    problems = [label for key, label in (("logo", "로고·상표처럼 보이는 것"), ("text", "읽을 수 있는 글자"),
-                                         ("face", "사람 얼굴"), ("broken", "깨진 형태"),
-                                         ("off_topic", "주제와 맞지 않거나 대상을 틀리게 그림"),
-                                         ("too_small", "대상이 너무 작아 썸네일에서 안 보임"))
+    problems = [label for key, label in prompts.load_labels("image_check_labels.txt")
                 if result.get(key) is True]
     return {"ok": not problems, "problems": problems, "notes": str(result.get("notes", ""))[:200],
             "model": model, "version": f"image_check {version}"}

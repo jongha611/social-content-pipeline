@@ -18,3 +18,55 @@ def fill(template: str, **values: str) -> str:
     for key, value in values.items():
         template = template.replace("{" + key + "}", value)
     return template
+
+
+def load_lines(name: str) -> list[str]:
+    """목록 파일(.txt)을 한 줄에 하나씩 읽는다. 빈 줄과 # 로 시작하는 줄은 건너뛴다."""
+    raw = (config.PROMPTS / name).read_text(encoding="utf-8")
+    return [s for s in (line.strip() for line in raw.splitlines()) if s and not s.startswith("#")]
+
+
+def load_labels(name: str) -> list[tuple[str, str]]:
+    """'항목: 이름' 줄들을 [(항목, 이름), ...]으로 읽는다."""
+    pairs = []
+    for line in load_lines(name):
+        key, _, label = line.partition(":")
+        pairs.append((key.strip(), label.strip()))
+    return pairs
+
+
+# 파일별로 코드가 채워 주는 자리표시자. 여기 없는 이름을 쓰면 채워지지 않고 {이름} 그대로 모델에게 간다.
+_BLOG = {"blog_title", "blog_intro", "blog_headings", "blog_body"}
+PLACEHOLDERS = {
+    "common.md": set(),
+    "blog.md": {"topic", "memo"},
+    "linkedin.md": {"topic", "memo"} | _BLOG,
+    "x.md": {"topic", "memo"} | _BLOG,
+    "retry_format.md": {"problems"},
+    "review.md": {"memo", "blog_title", "blog_body"},
+    "image.md": {"topic", "memo", "blog_title", "blog_intro"},
+    "image_brand_retry.md": {"bad_words"},
+    "image_check.md": {"topic", "memo"},
+    "image_redraw.md": {"feedback"},
+}
+
+
+def check() -> int:
+    """prompts/ 파일에서 채워지지 않을 자리표시자(오타 등)를 찾는다. 실행: python -m pipeline.prompts"""
+    bad = 0
+    for path in sorted(config.PROMPTS.glob("*.md")):
+        if path.name == "README.md":
+            continue
+        found = set(re.findall(r"\{([a-z_]+)\}", path.read_text(encoding="utf-8")))
+        allowed = PLACEHOLDERS.get(path.name)
+        unknown = found - allowed if allowed is not None else set()
+        note = "  <- 코드가 읽지 않는 파일" if allowed is None else ""
+        if unknown:
+            note = f"  <- 이 파일에서는 채워지지 않음: {', '.join(sorted(unknown))}"
+        print(f"{'!!' if unknown else 'ok'} {path.name}: {', '.join(sorted(found)) or '-'}{note}")
+        bad += bool(unknown)
+    return bad
+
+
+if __name__ == "__main__":
+    raise SystemExit(1 if check() else 0)

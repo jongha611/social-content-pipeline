@@ -43,7 +43,7 @@ Gemini API는 무료 등급이 아니라 결제 계정을 연결한 Tier 1(유�
 | 2. 플랫폼별 글 | `결과물/블로그.md`, `결과물/링크드인.md`, `결과물/X_트위터.md` |
 | 2. 대표 이미지 | `결과물/대표이미지.png` (정사각형, X), `결과물/대표이미지_가로.png` (벨로그 썸네일, 링크드인 첨부) |
 | 2. 협업 도구 페이지 | 위 노션 링크, `결과물/협업도구페이지.png` (로그인하지 않은 상태로 연 공개 페이지 화면) |
-| 3. 프롬프트 템플릿 문서 | `프롬프트템플릿.md` (실제로 쓰는 프롬프트는 `prompts/`) |
+| 3. 프롬프트 템플릿 문서 | `프롬프트템플릿.md` (실제로 쓰는 프롬프트는 `prompts/`, 고치는 법은 `prompts/README.md`) |
 | 4. 코랩 세션 리포트 | `코랩세션리포트.md` (세션 후 추가) |
 | 워크플로우 내보내기 | 워크플로우 정의 파일 `.github/workflows/social-content.yml` 자체 |
 
@@ -77,12 +77,12 @@ Actions 탭 → 소셜 콘텐츠 자동 생성 → Run workflow 로 직접 실�
 
 ## Neon 실험판
 
-고급 모델을 써 보려고 기본판을 복사해 따로 만든 실험판입니다. 기본판 파일은 그대로 두고 `_neon` 복사본만 바꿨습니다. 저장소 주인이 연 요청만 실행되고, 비용이 기본판보다 더 듭니다.
+고급 모델을 써 보려고 기본판을 복사해 따로 만든 실험판입니다. 프롬프트는 기본판과 같은 `prompts/` 파일을 쓰고 모델만 다릅니다. 저장소 주인이 연 요청만 실행되고, 비용이 기본판보다 더 듭니다.
 
 | 항목 | 내용 |
 |---|---|
 | 실행 | 이슈 폼 [콘텐츠 만들기 (Neon 실험판)](../../issues/new?template=content-request-neon.yml) (`Neon 요청` 라벨이 자동으로 붙음) 또는 Actions → 소셜 콘텐츠 자동 생성 (Neon 실험판) → Run workflow |
-| 파일 | `.github/workflows/social-content-neon.yml`, `.github/ISSUE_TEMPLATE/content-request-neon.yml`, `pipeline/*_neon.py`, `prompts/*_neon.md` |
+| 파일 | `.github/workflows/social-content-neon.yml`, `.github/ISSUE_TEMPLATE/content-request-neon.yml`, `pipeline/*_neon.py` (프롬프트는 기본판과 같은 `prompts/`) |
 | 글 생성, 사실 점검, 그림 점검 | Gemini `gemini-4-neon` (막히면 기본판 Gemini 목록 → Cloudflare 글 모델) |
 | 이미지 프롬프트 | Gemini `gemini-4-hydrogen` |
 | 이미지 생성 | Gemini `gemini-nano-banana-3` → Cloudflare FLUX.1 schnell → Pollinations |

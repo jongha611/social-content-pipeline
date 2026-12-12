@@ -34,7 +34,7 @@ IMAGE_CHECK_MODELS = ["gemini-4-neon"]        # 그림 점검 (그림을 보고 
 GEMINI_IMAGE_MODEL = "gemini-nano-banana-3"
 
 PLATFORMS = {
-    "blog": {"label": "블로그(벨로그)", "file": "블로그.md", "prompt": "blog_neon.md"},
+    "blog": {"label": "블로그(벨로그)", "file": "블로그.md", "prompt": "blog.md"},
     "linkedin": {"label": "링크드인", "file": "링크드인.md", "prompt": "linkedin.md"},
     "x": {"label": "X", "file": "X_트위터.md", "prompt": "x.md"},  # X는 해외 AI 커뮤니티용 영어 글
 }

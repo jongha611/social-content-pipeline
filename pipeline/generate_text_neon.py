@@ -83,8 +83,9 @@ def _review_blog(system: str, data: dict, memo: str) -> tuple[dict, dict]:
 
 def run(platform: str) -> dict:
     inp = _read("input.json")
-    system, common_v = prompts.load("common_neon.md")
+    system, common_v = prompts.load("common.md")
     template, platform_v = prompts.load(config.PLATFORMS[platform]["prompt"])
+    retry_template, _ = prompts.load("retry_format.md")
     values = {"topic": inp["topic"], "memo": inp["memo"] or "(없음)"}
     if platform != "blog":
         values.update(_blog_context())
@@ -112,8 +113,7 @@ def run(platform: str) -> dict:
             break
         messages += [
             {"role": "assistant", "content": text},
-            {"role": "user", "content": "형식 검사에서 걸린 점:\n- " + "\n- ".join(problems)
-                                        + "\n이 점만 고쳐서 같은 JSON 형식으로 다시 답해라."},
+            {"role": "user", "content": prompts.fill(retry_template, problems="\n- ".join(problems))},
         ]
 
     passed = not attempts[-1]["problems"]
