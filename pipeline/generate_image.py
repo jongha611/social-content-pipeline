@@ -1,8 +1,8 @@
 """블로그 글로 이미지 프롬프트를 만들고 대표 이미지를 생성한 뒤, 그림을 점검한다.
 
-1. 이미지 프롬프트: Gemini 4 Hydrogen이 쓴다. 브랜드를 떠올리게 하는 말이 있으면 다시 쓰게 한다 (코드 검사)
-2. 생성: Gemini 이미지 모델, 막히면 Cloudflare Workers AI (FLUX.1 schnell), 그다음 Pollinations(워터마크 있음)
-3. 그림 점검: Gemini 4 Neon이 그림을 보고 로고·글자·얼굴·깨짐·주제 불일치를 확인, 걸리면 다시 그린다 (최대 3번)
+1. 이미지 프롬프트: 브랜드를 떠올리게 하는 말이 있으면 다시 쓰게 한다 (코드 검사)
+2. 생성: Cloudflare Workers AI (FLUX.1 schnell), 막히면 Pollinations(키 없는 공개 경로, 워터마크 있음)
+3. 그림 점검: Gemini가 그림을 보고 로고·글자·얼굴·깨짐을 확인, 걸리면 다시 그린다 (최대 3번)
 정사각형(X)과 가로형(벨로그 썸네일·링크드인, 1.91:1) 두 장을 저장한다.
 """
 import base64
@@ -32,15 +32,15 @@ def make_image_prompt(inp: dict, blog: dict, feedback: str | None = None) -> dic
     system, _ = prompts.load("common.md")
     template, version = prompts.load("image.md")
     d = blog.get("data") or {}
-    user = prompts.fill(template, topic=inp["topic"], memo=inp.get("memo") or "(없음)",
-                        blog_title=d.get("title", ""), blog_intro=d.get("intro", ""))
+    user = prompts.fill(template, topic=inp["topic"], blog_title=d.get("title", ""),
+                        blog_intro=d.get("intro", ""))
     if feedback:
         user += f"\n\n이전 그림 점검에서 걸린 점: {feedback}\n이 점이 생기지 않는 장면으로 바꿔라."
     messages = [{"role": "user", "content": user}]
     filtered: list[str] = []
     prompt, model = "", ""
     for _ in range(3):
-        text, model, _ = llm.chat(system, messages, prefer=config.IMAGE_PROMPT_MODELS)
+        text, model, _ = llm.chat(system, messages, prefer_lite=True)
         prompt = str(llm.parse_json(text).get("image_prompt", "")).strip()
         bad = [w for w in BRAND_WORDS if re.search(rf"\b{re.escape(w)}s?\b", prompt.lower())]
         if prompt and not bad:
@@ -52,10 +52,6 @@ def make_image_prompt(inp: dict, blog: dict, feedback: str | None = None) -> dic
     if not prompt:
         raise RuntimeError("이미지 프롬프트가 비어 있음")
     return {"prompt": prompt, "version": f"image {version}", "model": model, "filtered": filtered}
-
-
-def gemini_image(prompt: str) -> bytes:
-    return llm.generate_image(config.GEMINI_IMAGE_MODEL, prompt)
 
 
 def cloudflare(prompt: str) -> bytes:
@@ -86,8 +82,6 @@ def pollinations(prompt: str) -> bytes:
 
 def generate(prompt: str, errors: list[str]) -> tuple[bytes, str]:
     providers = []
-    if os.environ.get("GEMINI_API_KEY"):
-        providers.append((f"Gemini · {config.GEMINI_IMAGE_MODEL}", gemini_image))
     if os.environ.get("CF_API_TOKEN") and os.environ.get("CF_ACCOUNT_ID"):
         providers.append(("Cloudflare Workers AI · FLUX.1 schnell", cloudflare))
     providers.append(("Pollinations · flux (키 없는 공개 경로, 워터마크 있음)", pollinations))
@@ -99,24 +93,21 @@ def generate(prompt: str, errors: list[str]) -> tuple[bytes, str]:
     raise RuntimeError("모든 이미지 경로가 실패했습니다")
 
 
-def check_image(img: Image.Image, topic: str = "", memo: str = "") -> dict | None:
+def check_image(img: Image.Image) -> dict | None:
     """Gemini로 그림을 점검한다. 키가 없거나 점검이 실패하면 None."""
     if not os.environ.get("GEMINI_API_KEY"):
         return None
     system, _ = prompts.load("common.md")
     template, version = prompts.load("image_check.md")
-    template = prompts.fill(template, topic=topic or "(없음)", memo=memo or "(없음)")
     buf = io.BytesIO()
     img.resize((768, 768)).save(buf, "JPEG", quality=85)
     try:
-        text, model, _ = llm.chat_with_image(system, template, buf.getvalue(), prefer=config.IMAGE_CHECK_MODELS)
+        text, model, _ = llm.chat_with_image(system, template, buf.getvalue())
         result = llm.parse_json(text)
     except Exception as e:
         return {"error": f"그림 점검 실패: {e}"[:300], "version": f"image_check {version}"}
     problems = [label for key, label in (("logo", "로고·상표처럼 보이는 것"), ("text", "읽을 수 있는 글자"),
-                                         ("face", "사람 얼굴"), ("broken", "깨진 형태"),
-                                         ("off_topic", "주제와 맞지 않거나 대상을 틀리게 그림"),
-                                         ("too_small", "대상이 너무 작아 썸네일에서 안 보임"))
+                                         ("face", "사람 얼굴"), ("broken", "깨진 형태"))
                 if result.get(key) is True]
     return {"ok": not problems, "problems": problems, "notes": str(result.get("notes", ""))[:200],
             "model": model, "version": f"image_check {version}"}
@@ -158,7 +149,7 @@ def main() -> None:
             made = make_image_prompt(inp, blog, feedback)
             raw, provider = generate(made["prompt"], info["errors"])
             img = Image.open(io.BytesIO(raw)).convert("RGB")
-            check = check_image(img, inp["topic"], inp.get("memo", ""))
+            check = check_image(img)
             info["rounds"].append({"n": n, "prompt": made["prompt"], "filtered": made["filtered"],
                                    "provider": provider, "check": check})
             print(f"[image] {n}차 {provider} / 점검: {check}")

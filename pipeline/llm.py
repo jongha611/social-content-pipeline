@@ -85,8 +85,7 @@ def _cloudflare(model: str, system: str, messages: list[dict], json_mode: bool, 
 _last_ok: tuple[str, str] | None = None  # 같은 잡 안에서는 한 번 성공한 모델을 계속 쓴다
 
 
-def _candidates(prefer_lite: bool, gemini_only: bool = False,
-                prefer: list[str] | None = None) -> list[tuple[str, str]]:
+def _candidates(prefer_lite: bool, gemini_only: bool = False) -> list[tuple[str, str]]:
     found = []
     if os.environ.get("GEMINI_API_KEY"):
         models = config.GEMINI_MODELS
@@ -98,9 +97,6 @@ def _candidates(prefer_lite: bool, gemini_only: bool = False,
     if _last_ok in found:
         found.remove(_last_ok)
         found.insert(0, _last_ok)
-    if prefer and os.environ.get("GEMINI_API_KEY"):  # 역할별 지정 모델은 직전 성공 모델보다 앞에 둔다
-        first = [("gemini", m) for m in prefer]
-        found = first + [c for c in found if c not in first]
     return found
 
 
@@ -126,9 +122,9 @@ def _try_models(candidates: list[tuple[str, str]], call) -> tuple[str, str, list
 
 
 def chat(system: str, messages: list[dict], json_mode: bool = True, temperature: float = 0.8,
-         prefer_lite: bool = False, prefer: list[str] | None = None) -> tuple[str, str, list[str]]:
-    """(응답 글, 실제로 쓴 모델, 실패한 시도 기록)을 돌려준다. prefer: 먼저 시도할 Gemini 모델."""
-    candidates = _candidates(prefer_lite, prefer=prefer)
+         prefer_lite: bool = False) -> tuple[str, str, list[str]]:
+    """(응답 글, 실제로 쓴 모델, 실패한 시도 기록)을 돌려준다."""
+    candidates = _candidates(prefer_lite)
     if not candidates:
         raise LLMError("글 생성 키가 없습니다. GEMINI_API_KEY 또는 CF_API_TOKEN과 CF_ACCOUNT_ID 시크릿을 등록하세요.")
 
@@ -139,10 +135,9 @@ def chat(system: str, messages: list[dict], json_mode: bool = True, temperature:
     return _try_models(candidates, call)
 
 
-def chat_with_image(system: str, text: str, image: bytes, mime: str = "image/jpeg",
-                    prefer: list[str] | None = None) -> tuple[str, str, list[str]]:
+def chat_with_image(system: str, text: str, image: bytes, mime: str = "image/jpeg") -> tuple[str, str, list[str]]:
     """그림과 질문을 같이 보내 JSON 답을 받는다 (Gemini만)."""
-    candidates = _candidates(prefer_lite=False, gemini_only=True, prefer=prefer)
+    candidates = _candidates(prefer_lite=False, gemini_only=True)
     if not candidates:
         raise LLMError("그림 점검에는 GEMINI_API_KEY가 필요합니다")
     contents = [{"role": "user", "parts": [
@@ -150,25 +145,6 @@ def chat_with_image(system: str, text: str, image: bytes, mime: str = "image/jpe
         {"text": text},
     ]}]
     return _try_models(candidates, lambda provider, model: _gemini_request(model, system, contents, True, 0.1))
-
-
-def generate_image(model: str, prompt: str, aspect_ratio: str = "1:1") -> bytes:
-    """Gemini 이미지 모델로 그림 한 장을 받는다 (PNG/JPEG 바이트)."""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    body = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": aspect_ratio}},
-    }
-    r = requests.post(url, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"],
-                                    "Content-Type": "application/json"}, json=body, timeout=180)
-    if r.status_code != 200:
-        raise LLMError(f"gemini {model} HTTP {r.status_code}: {r.text[:300]}")
-    for cand in r.json().get("candidates") or []:
-        for part in cand.get("content", {}).get("parts", []):
-            blob = part.get("inlineData") or part.get("inline_data")
-            if blob and not part.get("thought"):
-                return base64.b64decode(blob["data"])
-    raise LLMError(f"gemini {model}: 응답에 그림이 없음 {r.text[:300]}")
 
 
 def parse_json(text: str) -> dict:
